@@ -5,6 +5,12 @@ each in its own fully isolated browser session.
 
 > Unofficial fan project. Not affiliated with or endorsed by pokeidle.io.
 
+![Four accounts in a 2×2 grid, with the account sidebar on the left](assets/screenshot.png)
+
+**It does not play for you.** There is no automation: the app never clicks, hunts, buys or takes
+any other action in the game on your behalf. You play each account yourself, exactly as in a
+browser; the app just makes managing several accounts a little easier.
+
 ## Features
 
 - Four accounts in one window, each with its own cookies and storage: logging into one never
