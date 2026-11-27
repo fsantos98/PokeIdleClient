@@ -7,7 +7,9 @@ export type AccountIndex = 0 | 1 | 2 | 3;
 export type Layout =
   | { kind: 'focus'; account: AccountIndex }
   | { kind: 'pair'; accounts: readonly [AccountIndex, AccountIndex] }
-  | { kind: 'grid' };
+  | { kind: 'grid' }
+  /** The stats overview (stats-view.ts) instead of the games; every game view is hidden. */
+  | { kind: 'stats' };
 
 export interface Rect {
   x: number;
@@ -60,6 +62,8 @@ export function layoutBounds(layout: Layout, width: number, height: number): (Re
       });
       break;
     }
+    case 'stats':
+      break;
   }
   return bounds;
 }

@@ -35,6 +35,9 @@ import {
   visibleAccounts,
   type SidebarState,
 } from './sidebar';
+import { initialTally } from './session-stats';
+import { loadTally, saveTally, statsFile } from './stats-store';
+import { STATS_CHANNELS, statsCard, statsUrl, type StatsState } from './stats-view';
 import {
   isNavCommand,
   TOOLBAR_CHANNELS,
@@ -49,6 +52,11 @@ const PRELOADS = path.join(__dirname, '..', 'preload');
 
 /** Per-instance folder for the socket logs (userData is never shared between instances). */
 const socketLogDir = (): string => path.join(app.getPath('userData'), 'socket-logs');
+/** Per-instance folder for the saved statistics (stats-store.ts). */
+const statsDir = (): string => path.join(app.getPath('userData'), 'stats');
+
+/** How often statistics and localStorage are saved (and once more when the window closes). */
+const SAVE_STATS_EVERY_MS = 30_000;
 
 /** Runs a cookie action for the toolbar, turning failures into a message (never a value). */
 async function cookieAction(action: () => Promise<string>): Promise<CookieResult> {
@@ -69,6 +77,9 @@ function createMainWindow(): void {
 
   const sidebar = new WebContentsView(uiViewOptions(path.join(PRELOADS, 'sidebar.js')));
   win.contentView.addChildView(sidebar);
+  // The stats overview covers the game area in the stats layout (stats-view.ts).
+  const statsView = new WebContentsView(uiViewOptions(path.join(PRELOADS, 'stats.js')));
+  win.contentView.addChildView(statsView);
 
   // One game view per account, each on its own persistent partition (ADR 0001), with a toolbar
   // above it. Views are created once and only moved or hidden afterwards, so changing layout
@@ -92,6 +103,8 @@ function createMainWindow(): void {
     view.webContents.on('did-navigate-in-page', sendNavState);
     // Live game info for the sidebar, read from the account's own WebSocket traffic.
     const game = initialGameState();
+    // Statistics carry over from the last run (stats-store.ts).
+    game.tally = loadTally(statsFile(statsDir(), account));
     startSocketCapture(view.webContents, account, socketLogDir(), (event) => {
       if (event.kind === 'frame' && event.direction === 'in' && event.opcode === 1) {
         applyMessage(game, event.payload, Date.now());
@@ -116,6 +129,8 @@ function createMainWindow(): void {
     const [width = 0, height = 0] = win.getContentSize();
     const sidebarWidth = Math.min(SIDEBAR_WIDTH, width);
     sidebar.setBounds({ x: 0, y: 0, width: sidebarWidth, height });
+    statsView.setVisible(layout.kind === 'stats');
+    statsView.setBounds({ x: sidebarWidth, y: 0, width: width - sidebarWidth, height });
     layoutBounds(layout, width - sidebarWidth, height).forEach((area, index) => {
       const target = accounts[index];
       if (!target) return;
@@ -137,14 +152,17 @@ function createMainWindow(): void {
       console.error('Failed to load species types:', error);
     });
 
+  /** Sends the sidebar (and, when shown, the stats overview) the latest summaries. */
   const sendSidebarState = (): void => {
     if (sidebar.webContents.isDestroyed()) return;
     const now = Date.now();
-    const state: SidebarState = {
-      ...visibleAccounts(layout),
-      accounts: accounts.map(({ game }) => summarise(game, now, speciesTypes)),
-    };
+    const summaries = accounts.map(({ game }) => summarise(game, now, speciesTypes));
+    const state: SidebarState = { ...visibleAccounts(layout), accounts: summaries };
     sidebar.webContents.send(SIDEBAR_CHANNELS.state, state);
+    if (layout.kind === 'stats' && !statsView.webContents.isDestroyed()) {
+      const stats: StatsState = { cards: summaries.map((summary) => statsCard(summary, now)) };
+      statsView.webContents.send(STATS_CHANNELS.state, stats);
+    }
   };
   // Twice a second: game state changes many times a second in battle, and the centre
   // countdown and idle status depend on the clock.
@@ -160,6 +178,35 @@ function createMainWindow(): void {
   sidebar.webContents.loadURL(sidebarUrl()).catch((error: unknown) => {
     console.error('Failed to load the sidebar:', error);
   });
+  statsView.webContents.on('did-finish-load', sendSidebarState);
+  statsView.webContents.loadURL(statsUrl()).catch((error: unknown) => {
+    console.error('Failed to load the stats view:', error);
+  });
+  ipcMain.on(STATS_CHANNELS.select, (event, account: unknown) => {
+    if (event.sender !== statsView.webContents) return;
+    const target = accounts.find((a) => a.account === account);
+    if (target) setLayout({ kind: 'focus', account: target.account });
+  });
+  ipcMain.on(STATS_CHANNELS.reset, (event, account: unknown) => {
+    if (event.sender !== statsView.webContents) return;
+    const target = accounts.find((a) => a.account === account);
+    if (!target) return;
+    target.game.tally = initialTally();
+    saveTally(statsFile(statsDir(), target.account), target.game.tally);
+    sendSidebarState();
+  });
+  // Also writes each account's pending localStorage to disk: Chromium otherwise commits it
+  // lazily, so the game's latest settings could be lost if the app is killed rather than closed.
+  const saveStats = (): void => {
+    for (const { account, game, view } of accounts) {
+      saveTally(statsFile(statsDir(), account), game.tally);
+      if (!view.webContents.isDestroyed()) view.webContents.session.flushStorageData();
+    }
+  };
+  const saveTimer = setInterval(saveStats, SAVE_STATS_EVERY_MS);
+  // 'close' fires while the game views are still alive, so their storage can be flushed too.
+  win.on('close', saveStats);
+  win.on('closed', () => clearInterval(saveTimer));
   ipcMain.on(SIDEBAR_CHANNELS.select, (event, choice: unknown) => {
     if (event.sender !== sidebar.webContents || !isSidebarChoice(choice)) return;
     setLayout(layoutForChoice(choice));
@@ -198,6 +245,7 @@ function createMainWindow(): void {
     });
   };
   watchShortcuts(sidebar.webContents);
+  watchShortcuts(statsView.webContents);
   for (const target of accounts) {
     watchShortcuts(target.view.webContents, target);
     watchShortcuts(target.toolbar.webContents, target);

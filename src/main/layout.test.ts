@@ -29,6 +29,10 @@ describe('layoutBounds', () => {
     ]);
   });
 
+  it('stats hides every game view', () => {
+    expect(layoutBounds({ kind: 'stats' }, 1280, 800)).toEqual([null, null, null, null]);
+  });
+
   it('offers every pair of accounts once', () => {
     expect(ACCOUNT_PAIRS).toEqual([
       [0, 1],

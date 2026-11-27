@@ -12,10 +12,11 @@ const key = (code: string, key: string, mods: { control?: boolean; shift?: boole
 });
 
 describe('layoutForShortcut', () => {
-  it('maps Ctrl+1–4 (top row or numpad) and Ctrl+G to layouts', () => {
+  it('maps Ctrl+1–4 (top row or numpad), Ctrl+G and Ctrl+S to layouts', () => {
     expect(layoutForShortcut(key('Digit1', '1'))).toEqual({ kind: 'focus', account: 0 });
     expect(layoutForShortcut(key('Numpad4', '4'))).toEqual({ kind: 'focus', account: 3 });
     expect(layoutForShortcut(key('KeyG', 'g'))).toEqual({ kind: 'grid' });
+    expect(layoutForShortcut(key('KeyS', 's'))).toEqual({ kind: 'stats' });
   });
 
   it('leaves every other key to the page', () => {

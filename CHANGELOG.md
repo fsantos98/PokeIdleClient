@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0 — 2026-11-27
+
+### Features
+
+- add stats overview with saved per-account statistics
+- add caught pokémon tab and icons to the stats overview
+
+
 ## v0.1.0 — 2026-11-27
 
 ### Features

@@ -120,10 +120,10 @@ function fill(tab: HTMLElement, summary: AccountSummary, index: number): void {
 
 window.addEventListener('DOMContentLoaded', () => {
   const choices = [...document.querySelectorAll<HTMLElement>('[data-choice]')];
-  // The choice is an account index or 'grid'; main validates it.
+  // The choice is an account index, 'grid' or 'stats'; main validates it.
   const choiceOf = (el: HTMLElement): number | string => {
     const raw = el.dataset['choice'] ?? '';
-    return raw === 'grid' ? raw : Number(raw);
+    return raw === 'grid' || raw === 'stats' ? raw : Number(raw);
   };
 
   for (const el of choices) {
@@ -136,7 +136,9 @@ window.addEventListener('DOMContentLoaded', () => {
       const pressed =
         choice === 'grid'
           ? state.grid
-          : !state.grid && state.visible.some((account) => account === choice);
+          : choice === 'stats'
+            ? state.stats
+            : !state.grid && state.visible.some((account) => account === choice);
       el.setAttribute('aria-pressed', String(pressed));
       const summary = typeof choice === 'number' ? state.accounts[choice] : undefined;
       if (summary && typeof choice === 'number') fill(el, summary, choice);

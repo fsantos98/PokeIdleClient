@@ -19,6 +19,9 @@ browser; the app just makes managing several accounts a little easier.
 - A toolbar per account: back, forward, reload, zoom, and set / copy / clear cookies.
 - A sidebar per account with live game info (gold, supplies, XP and HP, warnings) and hunt
   suggestions based on type matchups.
+- A stats overview (Ctrl+S): one card per account with XP and gold per hour, time to the next
+  level, kills, catch rate, supply use and how long supplies last, plus a list of the Pokémon
+  each account caught. Statistics are kept across restarts until you reset them.
 
 ## Download
 
@@ -66,8 +69,9 @@ uploaded by hand.
 
 ### Where data is stored
 
-Everything lives in `%APPDATA%\pokeidle-client`: each account's session, and the last 500 lines
-of each account's game traffic in `socket-logs\`. Delete that folder to remove all data and log
+Everything lives in `%APPDATA%\pokeidle-client`: each account's session, the last 500 lines
+of each account's game traffic in `socket-logs\`, and each account's statistics and catches in
+`stats\`. Delete that folder to remove all data and log
 every account out.
 
 ## Build from source

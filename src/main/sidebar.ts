@@ -1,11 +1,12 @@
 import type { AccountSummary } from './game-state';
+import { icon, ICON_CSS, ICON_SPRITE, type IconName } from './icons';
 import { ACCOUNTS, type AccountIndex, type Layout } from './layout';
 import { uiPageUrl } from './ui-page';
 
 /**
  * The sidebar down the left of the window: one tab per account, filling the full height, with
  * that account's live game info (from its WebSocket traffic, see game-state.ts). Clicking a tab
- * focuses the account; the button at the bottom shows the grid. Tabs of the visible accounts
+ * focuses the account; the buttons at the bottom show the grid or the stats overview. Tabs of the visible accounts
  * are highlighted.
  */
 
@@ -17,33 +18,37 @@ export const SIDEBAR_CHANNELS = {
   state: 'sidebar:state',
 } as const;
 
-/** An account to focus, or the grid. */
-export type SidebarChoice = AccountIndex | 'grid';
+/** An account to focus, the grid or the stats overview. */
+export type SidebarChoice = AccountIndex | 'grid' | 'stats';
 
 export interface SidebarState {
   /** Accounts on screen (all four in the grid). */
   visible: AccountIndex[];
   grid: boolean;
+  stats: boolean;
   /** One per account, indexed by account. */
   accounts: AccountSummary[];
 }
 
 export function isSidebarChoice(value: unknown): value is SidebarChoice {
-  return value === 'grid' || (ACCOUNTS as readonly unknown[]).includes(value);
+  return value === 'grid' || value === 'stats' || (ACCOUNTS as readonly unknown[]).includes(value);
 }
 
 export function layoutForChoice(choice: SidebarChoice): Layout {
-  return choice === 'grid' ? { kind: 'grid' } : { kind: 'focus', account: choice };
+  if (choice === 'grid' || choice === 'stats') return { kind: choice };
+  return { kind: 'focus', account: choice };
 }
 
-export function visibleAccounts(layout: Layout): Pick<SidebarState, 'visible' | 'grid'> {
+export function visibleAccounts(layout: Layout): Pick<SidebarState, 'visible' | 'grid' | 'stats'> {
   switch (layout.kind) {
     case 'focus':
-      return { visible: [layout.account], grid: false };
+      return { visible: [layout.account], grid: false, stats: false };
     case 'pair':
-      return { visible: [...layout.accounts], grid: false };
+      return { visible: [...layout.accounts], grid: false, stats: false };
     case 'grid':
-      return { visible: [...ACCOUNTS], grid: true };
+      return { visible: [...ACCOUNTS], grid: true, stats: false };
+    case 'stats':
+      return { visible: [], grid: false, stats: true };
   }
 }
 
@@ -102,11 +107,12 @@ const CSS = `
   .bar[data-bar='xp'] .fill { background: #5c9ded; }
   .bar[data-bar='wild'] .fill { background: #e57373; }
   .detail { color: #999; font-size: 11px; }
-  .grid-button { flex: none; height: 28px; }
+  .buttons { flex: none; display: flex; gap: 6px; }
+  .buttons button { flex: 1; height: 28px; }
 `;
 
-const stat = (label: string, field: string): string =>
-  `<dt>${label}</dt><dd data-f="${field}">–</dd>`;
+const stat = (label: string, field: string, iconName: IconName): string =>
+  `<dt>${icon(iconName)}${label}</dt><dd data-f="${field}">–</dd>`;
 
 const bar = (name: string): string => `<div class="bar" data-bar="${name}" hidden>
       <div class="label"><span data-f="label"></span><span data-f="text"></span></div>
@@ -123,11 +129,11 @@ export function sidebarUrl(): string {
     <div class="status" data-f="activity" data-kind="offline">Not connected</div>
     <div class="badges" data-f="badges"></div>
     <dl class="stats">
-      ${stat('Gold', 'gold')}
-      ${stat('Diamonds', 'diamonds')}
-      ${stat('Balls', 'balls')}
-      ${stat('Potions', 'potions')}
-      ${stat('Revives', 'revives')}
+      ${stat('Gold', 'gold', 'gold')}
+      ${stat('Diamonds', 'diamonds', 'diamond')}
+      ${stat('Balls', 'balls', 'ball')}
+      ${stat('Potions', 'potions', 'potion')}
+      ${stat('Revives', 'revives', 'revive')}
     </dl>
     ${bar('active')}
     ${bar('wild')}
@@ -144,8 +150,12 @@ export function sidebarUrl(): string {
   ).join('\n  ');
   return uiPageUrl(
     'Accounts',
-    CSS,
-    `${tabs}
-  <button class="grid-button" data-choice="grid" title="Show all four (Ctrl+G)">Grid</button>`,
+    CSS + ICON_CSS,
+    `${ICON_SPRITE}
+  ${tabs}
+  <div class="buttons">
+    <button data-choice="grid" title="Show all four (Ctrl+G)">Grid</button>
+    <button data-choice="stats" title="Stats overview of all four (Ctrl+S)">Stats</button>
+  </div>`,
   );
 }

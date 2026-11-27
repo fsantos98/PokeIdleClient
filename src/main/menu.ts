@@ -34,6 +34,11 @@ export function appMenuTemplate(
           accelerator: 'CmdOrCtrl+G',
           click: () => setLayout({ kind: 'grid' }),
         },
+        {
+          label: 'Stats overview',
+          accelerator: 'CmdOrCtrl+S',
+          click: () => setLayout({ kind: 'stats' }),
+        },
       ],
     },
     {

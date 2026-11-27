@@ -17,6 +17,15 @@ import {
   type Hunt,
   type TypeChart,
 } from './hunt-advisor';
+import {
+  initialTally,
+  recordBattleEvent,
+  recordTick,
+  sessionStats,
+  type SessionStats,
+  type SessionTally,
+  type Spawn,
+} from './session-stats';
 
 type Counts = Record<string, number>;
 
@@ -27,6 +36,9 @@ interface Pokemon {
   hp: number;
   maxHp: number;
   tipos: string[];
+  xp?: number;
+  xpNivel?: number;
+  xpProximo?: number;
 }
 
 interface Wild {
@@ -59,6 +71,8 @@ export interface GameState {
   pokemons: Pokemon[];
   activeId?: number;
   wild: Wild | null;
+  /** The last wild Pokémon that appeared, to name catches (the ball comes after the kill). */
+  lastSpawn?: Spawn;
   inCentre: boolean;
   centreReason?: string | null;
   /** Local time (ms) when the centre releases the team, corrected for the server clock. */
@@ -71,9 +85,8 @@ export interface GameState {
   seenTypes: Map<number, string[]>;
   /** Local time (ms) of the last battle event. */
   lastBattleAt?: number;
-  kills: number;
-  captures: number;
-  goldEarned: number;
+  /** Statistics kept across restarts until reset (session-stats.ts). */
+  tally: SessionTally;
 }
 
 export function initialGameState(): GameState {
@@ -90,9 +103,7 @@ export function initialGameState(): GameState {
     seenTypes: new Map(),
     wild: null,
     inCentre: false,
-    kills: 0,
-    captures: 0,
-    goldEarned: 0,
+    tally: initialTally(),
   };
 }
 
@@ -170,6 +181,9 @@ function pokemon(value: unknown): Pokemon | undefined {
     hp: num(value.hp) ?? 0,
     maxHp: num(value.maxHp) ?? 0,
     tipos: strings(value.tipos),
+    xp: num(value.xp),
+    xpNivel: num(value.xpNivel),
+    xpProximo: num(value.xpProximo),
   };
 }
 
@@ -227,6 +241,12 @@ function applyBattleEvent(state: GameState, ev: Json): void {
   switch (ev.k) {
     case 'spawn':
       state.wild = wild(ev);
+      state.lastSpawn = {
+        slot: num(ev.slot),
+        nome: state.wild?.nome ?? '?',
+        level: state.wild?.level ?? 0,
+        tipos: strings(ev.tipos),
+      };
       learnTypes(state, ev);
       return;
     case 'ataque': {
@@ -245,17 +265,12 @@ function applyBattleEvent(state: GameState, ev: Json): void {
     case 'morte':
       if (ev.quem === 'selvagem') {
         state.wild = null;
-        state.kills += 1;
-        state.goldEarned += (num(ev.ouro) ?? 0) + (num(ev.ouroLoot) ?? 0);
       } else if (ev.quem === 'jogador' && active) {
         active.hp = 0;
       }
       return;
     case 'bola':
-      if (ev.sucesso === true) {
-        state.wild = null;
-        state.captures += 1;
-      }
+      if (ev.sucesso === true) state.wild = null;
       return;
     case 'fugiu':
       state.wild = null;
@@ -282,6 +297,19 @@ function applyBattleEvent(state: GameState, ev: Json): void {
  * Frames that are not JSON objects are ignored.
  */
 export function applyMessage(state: GameState, payload: string, now: number): boolean {
+  const recognised = applyParsed(state, payload, now);
+  if (recognised) {
+    const active = state.pokemons.find((p) => p.id === state.activeId);
+    recordTick(
+      state.tally,
+      { xp: state.xp, gold: state.gold, inCentre: state.inCentre, active },
+      now,
+    );
+  }
+  return recognised;
+}
+
+function applyParsed(state: GameState, payload: string, now: number): boolean {
   let message: unknown;
   try {
     message = JSON.parse(payload);
@@ -311,7 +339,15 @@ export function applyMessage(state: GameState, payload: string, now: number): bo
     case 'batalha':
       state.lastBattleAt = now;
       if (Array.isArray(message.ev)) {
-        for (const ev of message.ev) if (isObject(ev)) applyBattleEvent(state, ev);
+        for (const ev of message.ev) {
+          if (!isObject(ev)) continue;
+          recordBattleEvent(state.tally, ev, now, {
+            reviveIds: state.reviveIds,
+            lastSpawn: state.lastSpawn,
+            ballNames: state.ballNames,
+          });
+          applyBattleEvent(state, ev);
+        }
       }
       return true;
     default:
@@ -380,6 +416,10 @@ export interface AccountSummary {
   kills: number;
   captures: number;
   goldEarned: number;
+  /** Session statistics for the stats view. */
+  stats: SessionStats;
+  /** XP progress of the active Pokémon through its level. */
+  activeXp: Bar | null;
 }
 
 /** Below these totals the sidebar warns (owner may tune). */
@@ -397,6 +437,19 @@ function hpBar(label: string, p: { nome: string; level: number; hp: number; maxH
     label: `${label}${p.nome} Lv ${p.level}`,
     percent: percent(p.hp, p.maxHp),
     text: `${p.hp} / ${p.maxHp}`,
+  };
+}
+
+/** Progress through the current level, from cumulative `xp` and the level's bounds. */
+function progressBar(
+  label: string,
+  p: { xp?: number; xpNivel?: number; xpProximo?: number },
+): Bar | null {
+  if (p.xp === undefined || p.xpNivel === undefined || p.xpProximo === undefined) return null;
+  return {
+    label,
+    percent: percent(p.xp - p.xpNivel, p.xpProximo - p.xpNivel),
+    text: `${p.xp - p.xpNivel} / ${p.xpProximo - p.xpNivel}`,
   };
 }
 
@@ -500,14 +553,7 @@ export function summarise(
         state.typeChart,
       )
     : [];
-  const xpBar =
-    state.xp !== undefined && state.xpNivel !== undefined && state.xpProximo !== undefined
-      ? {
-          label: 'XP',
-          percent: percent(state.xp - state.xpNivel, state.xpProximo - state.xpNivel),
-          text: `${state.xp - state.xpNivel} / ${state.xpProximo - state.xpNivel}`,
-        }
-      : null;
+  const xpBar = progressBar('XP', state);
   const ballIds = Object.keys(state.balls).sort((a, b) => Number(a) - Number(b));
   const potions = named(state.potionIds.map(String), state.items, {});
   const sum = (entries: NamedCount[]): number => entries.reduce((t, e) => t + e.count, 0);
@@ -536,8 +582,20 @@ export function summarise(
       { balls: sum(balls), potions: sum(potions) },
       currentRating,
     ).sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1)),
-    kills: state.kills,
-    captures: state.captures,
-    goldEarned: state.goldEarned,
+    kills: state.tally.kills,
+    captures: state.tally.captures,
+    goldEarned: state.tally.goldEarned,
+    stats: sessionStats(
+      state.tally,
+      {
+        xp: state.xp,
+        xpProximo: state.xpProximo,
+        active,
+        ballsTotal: sum(balls),
+        potionsTotal: sum(potions),
+      },
+      now,
+    ),
+    activeXp: active ? progressBar('XP', active) : null,
   };
 }
