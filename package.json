@@ -1,0 +1,62 @@
+{
+  "name": "pokeidle-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs four isolated pokeidle.io accounts side by side",
+  "author": "fsantos98",
+  "license": "MIT",
+  "homepage": "https://github.com/fsantos98/PokeIdleClient",
+  "main": "out/main/main.js",
+  "type": "commonjs",
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "pnpm build && electron .",
+    "dist": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\" && pnpm build && electron-builder --win portable --x64 --publish never",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
+  },
+  "build": {
+    "appId": "io.github.fsantos98.pokeidleclient",
+    "productName": "PokeIdle Client",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "!out/**/*.map",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "artifactName": "PokeIdleClient-${version}-portable.exe"
+    },
+    "publish": null
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron"
+    ],
+    "ignoredBuiltDependencies": [
+      "electron-winstaller"
+    ]
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.4",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "eslint": "^10.15.0",
+    "prettier": "^3.10.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
