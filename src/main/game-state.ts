@@ -20,6 +20,7 @@ import {
 import {
   initialTally,
   recordBattleEvent,
+  recordPokemon,
   recordTick,
   sessionStats,
   type SessionStats,
@@ -197,6 +198,17 @@ function wild(value: unknown): Wild | null {
   };
 }
 
+/** A wild Pokémon as it appears: a `spawn` event, or `selvagem` in `estado` (accounts differ). */
+function spawnOf(value: unknown): Spawn | undefined {
+  if (!isObject(value) || !str(value.nome)) return undefined;
+  return {
+    slot: num(value.slot),
+    nome: String(value.nome),
+    level: num(value.level) ?? 0,
+    tipos: strings(value.tipos),
+  };
+}
+
 /** Applies a full or partial `estado` object. */
 function applyEstado(state: GameState, estado: Json, now: number): void {
   const n = (key: string): number | undefined => num(estado[key]);
@@ -213,6 +225,7 @@ function applyEstado(state: GameState, estado: Json, now: number): void {
   if ('balls' in estado) state.balls = counts(estado.balls);
   if ('selvagem' in estado) {
     state.wild = wild(estado.selvagem);
+    state.lastSpawn = spawnOf(estado.selvagem) ?? state.lastSpawn;
     learnTypes(state, estado.selvagem);
   }
   if ('noCentro' in estado) state.inCentre = estado.noCentro === true;
@@ -227,6 +240,7 @@ function applyEstado(state: GameState, estado: Json, now: number): void {
     state.pokemons = estado.pokemons.map(pokemon).filter((p): p is Pokemon => p !== undefined);
   }
   if (Array.isArray(estado.pkMud)) {
+    for (const record of estado.pkMud) recordPokemon(state.tally, record);
     for (const changed of estado.pkMud.map(pokemon)) {
       if (!changed) continue;
       const index = state.pokemons.findIndex((p) => p.id === changed.id);
@@ -241,12 +255,7 @@ function applyBattleEvent(state: GameState, ev: Json): void {
   switch (ev.k) {
     case 'spawn':
       state.wild = wild(ev);
-      state.lastSpawn = {
-        slot: num(ev.slot),
-        nome: state.wild?.nome ?? '?',
-        level: state.wild?.level ?? 0,
-        tipos: strings(ev.tipos),
-      };
+      state.lastSpawn = spawnOf(ev) ?? state.lastSpawn;
       learnTypes(state, ev);
       return;
     case 'ataque': {

@@ -10,7 +10,9 @@
  *
  * Battle event fields used (observed): `morte` {quem, xpTreinador, ouro, ouroLoot, drops},
  * `bola` {slot, ballId, sucesso, chance, shiny} — thrown after the wild Pokémon is beaten, so
- * the caught Pokémon comes from the last `spawn` with the same `slot` —, `fugiu`, `cura` {itemId}, `levelup` {quem: 'treinador' | …},
+ * the caught Pokémon comes from the last wild one seen with the same `slot` —, `capturado`
+ * {pokemon: {nome, level, shiny, quality, ivs}, paraDepot} (right after a successful ball; the
+ * authoritative name and level), `fugiu`, `cura` {itemId}, `levelup` {quem: 'treinador' | …},
  * `venda` {qtd, ganho} (selling Pokémon), `centro`.
  */
 
@@ -47,7 +49,21 @@ export interface Catch {
   ball?: string;
   /** Capture chance of the successful throw, 0–1. */
   chance?: number;
+  /** The game's Pokémon id, to match the record that follows a `capturado`. */
+  id?: number;
+  /** Sum of the six IVs (0–186), from `capturado`. */
+  ivTotal?: number;
+  quality?: number;
+  /** The game's "potência", 1–5. */
+  power?: number;
+  /** The game's overall score ("nota"), from the Pokémon's record in the next `pkMud`. */
+  nota?: number;
+  /** Sent to the depot rather than the team. */
+  toDepot?: boolean;
 }
+
+/** A `capturado` this soon after a successful ball completes that catch. */
+const CAPTURE_DETAILS_MS = 10_000;
 
 /** Catches kept per account, newest first; older ones drop off (counters keep the totals). */
 export const MAX_CATCHES = 500;
@@ -198,7 +214,51 @@ export function recordBattleEvent(
     case 'centro':
       tally.centreVisits += 1;
       return;
+    case 'capturado':
+      completeCatch(tally, ev, now, context);
+      return;
   }
+}
+
+/** Fills the newest catch in from a `capturado` event (counted already by its `bola`). */
+function completeCatch(tally: SessionTally, ev: Json, now: number, context: BattleContext): void {
+  const pokemon = isObject(ev.pokemon) ? ev.pokemon : undefined;
+  const target = tally.catches[0];
+  if (!pokemon || !target || now - target.at > CAPTURE_DETAILS_MS) return;
+  if (target.ivTotal !== undefined || target.quality !== undefined) return; // already completed
+  if (typeof pokemon.nome === 'string') target.name = pokemon.nome;
+  target.level = num(pokemon.level) ?? target.level;
+  target.shiny = target.shiny || pokemon.shiny === true;
+  if (isObject(pokemon.ivs)) {
+    const ivs = Object.values(pokemon.ivs).map(num);
+    if (ivs.length && ivs.every((v) => v !== undefined)) {
+      target.ivTotal = ivs.reduce<number>((total, v) => total + (v ?? 0), 0);
+    }
+  }
+  target.quality = num(pokemon.quality);
+  target.id = num(pokemon.id);
+  target.power = num(pokemon.potencia);
+  target.nota = num(pokemon.nota);
+  target.toDepot = ev.paraDepot === true;
+  const spawn = context.lastSpawn;
+  if (!target.types.length && spawn?.nome === target.name) target.types = [...spawn.tipos];
+}
+
+/** Catches searched for a Pokémon record's id (the record follows its `capturado` closely). */
+const RECORD_LOOKBACK = 20;
+
+/**
+ * Fills a recent catch's power and nota in from the Pokémon's full record (`estado.pkMud`),
+ * which arrives just after `capturado`. Values at the time of the catch are kept.
+ */
+export function recordPokemon(tally: SessionTally, record: unknown): void {
+  if (!isObject(record)) return;
+  const id = num(record.id);
+  if (id === undefined) return;
+  const target = tally.catches.slice(0, RECORD_LOOKBACK).find((c) => c.id === id);
+  if (!target) return;
+  target.nota ??= num(record.nota);
+  target.power ??= num(record.potencia);
 }
 
 function caught(ev: Json, now: number, context: BattleContext): Catch {
@@ -326,6 +386,12 @@ export function parseTally(text: string): SessionTally {
         shiny: value.shiny === true,
         ball: typeof value.ball === 'string' ? value.ball : undefined,
         chance: num(value.chance),
+        ivTotal: num(value.ivTotal),
+        quality: num(value.quality),
+        id: num(value.id),
+        power: num(value.power),
+        nota: num(value.nota),
+        toDepot: value.toDepot === true ? true : undefined,
       });
     }
   }

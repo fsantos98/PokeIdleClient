@@ -39,11 +39,14 @@ function svgIcon(name: IconName): SVGSVGElement {
 function catchItem(row: CatchRow): HTMLElement {
   const item = element('div', undefined, 'catch');
   item.dataset['shiny'] = String(row.shiny);
+  item.dataset['good'] = String(row.good);
+  item.title = row.good ? 'Nota above 3.5' : '';
   item.append(
     svgIcon(row.shiny ? 'shiny' : 'catch'),
     element('span', row.name, 'name'),
     element('span', row.when, 'when'),
     element('span', row.detail, 'detail'),
+    element('span', row.scores, 'scores'),
   );
   return item;
 }

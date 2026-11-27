@@ -40,9 +40,16 @@ export interface CatchRow {
   name: string;
   /** Ball, chance and types. */
   detail: string;
+  /** Power, total IV, quality and nota. */
+  scores: string;
   when: string;
   shiny: boolean;
+  /** Nota above {@link GOOD_NOTA}. */
+  good: boolean;
 }
+
+/** Catches with a nota above this are highlighted. */
+export const GOOD_NOTA = 3.5;
 
 /** Catches listed per card (the saved list keeps more). */
 export const CATCHES_SHOWN = 100;
@@ -122,9 +129,18 @@ export function catchRow(c: Catch, now: number): CatchRow {
   const types = c.types.map((t) => t.charAt(0) + t.slice(1).toLowerCase()).join('/');
   return {
     name: c.level === undefined ? c.name : `${c.name} Lv ${c.level}`,
-    detail: [c.ball, percent, types].filter(Boolean).join(' · '),
+    detail: [c.ball, percent, types, c.toDepot ? 'to depot' : ''].filter(Boolean).join(' · '),
+    scores: [
+      c.power === undefined ? '' : `Power ${c.power}/5`,
+      c.ivTotal === undefined ? '' : `IV ${c.ivTotal}/186`,
+      c.quality === undefined ? '' : `Quality ${c.quality.toFixed(2)}`,
+      c.nota === undefined ? '' : `Nota ${c.nota.toFixed(2)}`,
+    ]
+      .filter(Boolean)
+      .join(' · '),
     when: when(c.at, now),
     shiny: c.shiny,
+    good: c.nota !== undefined && c.nota > GOOD_NOTA,
   };
 }
 
@@ -325,7 +341,11 @@ const CSS = `
   .catch[data-shiny='true'] { background: #4a4220; box-shadow: inset 3px 0 0 #ffd54f; }
   .catch .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .catch .when { color: #999; font-variant-numeric: tabular-nums; }
-  .catch .detail { grid-column: 2 / 4; color: #999; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .catch .detail, .catch .scores { grid-column: 2 / 4; color: #999; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .catch .scores { color: #bbb; font-variant-numeric: tabular-nums; }
+  .catch .scores:empty { display: none; }
+  .catch[data-good='true'] { background: #23452a; box-shadow: inset 3px 0 0 #66bb6a; }
+  .catch[data-good='true'] .scores { color: #9be39f; font-weight: 700; }
   .group h2 { display: flex; align-items: center; margin: 0 0 3px; font-size: 11px; font-weight: 700; color: #8ab4e0; text-transform: uppercase; letter-spacing: 0.04em; }
   .group dl { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; margin: 0; }
   .group dt { color: #999; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

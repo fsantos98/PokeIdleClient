@@ -33,10 +33,21 @@ describe('stats view', () => {
     expect(catchRow(c, at + 60_000)).toEqual({
       name: 'Pikachu Lv 12',
       detail: 'Ultra Ball · 3.2% · Electric',
+      scores: '',
       when: '14:32',
       shiny: true,
+      good: false,
     });
     expect(catchRow(c, at + 2 * 86_400_000).when).toBe('27 Nov 14:32');
+  });
+
+  it('shows power, total IV, quality and nota, and highlights a nota above 3.5', () => {
+    const c = { at: 0, name: 'Gloom', types: [], shiny: false, ivTotal: 137, quality: 1.052 };
+    const row = catchRow({ ...c, power: 2, nota: 3.704 }, 0);
+    expect(row.scores).toBe('Power 2/5 · IV 137/186 · Quality 1.05 · Nota 3.70');
+    expect(row.good).toBe(true);
+    expect(catchRow({ ...c, nota: 3.5 }, 0).good).toBe(false);
+    expect(catchRow(c, 0)).toMatchObject({ scores: 'IV 137/186 · Quality 1.05', good: false });
   });
 
   it('flags low supplies and supplies about to run out', () => {

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.1 — 2026-11-27
+
+### Fixes
+
+- name catches when the wild pokémon comes in the game state
+- show power, total IV, quality and nota for each catch
+
+
 ## v0.2.0 — 2026-11-27
 
 ### Features

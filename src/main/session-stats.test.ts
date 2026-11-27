@@ -167,6 +167,71 @@ describe('session stats', () => {
     ]);
   });
 
+  it('names a catch when the wild Pokémon comes in estado.selvagem, completed by capturado', () => {
+    // The sequence seen on account 4: no spawn event; the ball comes after the kill.
+    const state = initialGameState();
+    applyMessage(
+      state,
+      JSON.stringify({
+        t: 'welcome',
+        catalogoBolas: [{ id: 4, nome: 'Ultra Ball' }],
+        estado: { xp: 0 },
+      }),
+      0,
+    );
+    const gloom = {
+      slot: 725,
+      speciesId: 44,
+      nome: 'Gloom',
+      tipos: ['GRASS', 'POISON'],
+      level: 30,
+      hp: 1200,
+      maxHp: 1200,
+    };
+    applyMessage(state, estado({ selvagem: gloom }), 1_000);
+    applyMessage(state, battle({ k: 'morte', quem: 'selvagem', slot: 725, nome: 'Gloom' }), 2_000);
+    applyMessage(state, estado({ selvagem: null }), 2_010);
+    applyMessage(
+      state,
+      battle({ k: 'bola', ballId: 4, slot: 725, sucesso: true, chance: 0.012, shiny: false }),
+      2_200,
+    );
+    const ivs = { hp: 26, atk: 19, def: 22, spAtk: 26, spDef: 32, speed: 12 };
+    const pokemon = {
+      id: 1,
+      nome: 'Gloom',
+      level: 30,
+      shiny: false,
+      quality: 1.052,
+      speciesId: 44,
+      potencia: 2,
+      ivs,
+    };
+    applyMessage(state, battle({ k: 'capturado', pokemon, paraDepot: true }), 2_400);
+    // The full record, with the nota, follows in pkMud.
+    applyMessage(state, estado({ pkMud: [{ ...pokemon, nota: 3.704, poder: 74 }] }), 2_900);
+    expect(state.tally.catches).toEqual([
+      {
+        at: 2_200,
+        name: 'Gloom',
+        level: 30,
+        types: ['GRASS', 'POISON'],
+        shiny: false,
+        ball: 'Ultra Ball',
+        chance: 0.012,
+        id: 1,
+        ivTotal: 137,
+        quality: 1.052,
+        power: 2,
+        nota: 3.704,
+        toDepot: true,
+      },
+    ]);
+    expect(state.tally.captures).toBe(1);
+    const saved = parseTally(serialiseTally(state.tally));
+    expect(saved?.catches[0]).toMatchObject({ id: 1, power: 2, nota: 3.704 });
+  });
+
   it('measures time in the centre', () => {
     const state = initialGameState();
     applyMessage(state, welcome(1_000), 0);

@@ -21,7 +21,12 @@ browser; the app just makes managing several accounts a little easier.
   suggestions based on type matchups.
 - A stats overview (Ctrl+S): one card per account with XP and gold per hour, time to the next
   level, kills, catch rate, supply use and how long supplies last, plus a list of the Pokémon
-  each account caught. Statistics are kept across restarts until you reset them.
+  each account caught (power, IVs, quality and nota, with the best ones highlighted).
+  Statistics are kept across restarts until you reset them.
+
+![The stats overview: one card per account with XP, gold, battle, catching and supply statistics](assets/stats.png)
+
+![The stats overview's Caught tab: each account's catches, newest first, with ball, chance, IVs and quality](assets/caught.png)
 
 ## Download
 
